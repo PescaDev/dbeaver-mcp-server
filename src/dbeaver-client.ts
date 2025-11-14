@@ -185,6 +185,13 @@ export class DBeaverClient {
     const requireSsl = ['require', 'verify-ca', 'verify-full', 'true', '1'].includes(sslMode);
     const verifyModes = ['verify-ca', 'verify-full'];
     const disableSsl = ['disable', 'false', '0'].includes(sslMode);
+
+    // Check if host requires SSL (e.g., postgresbridge.com, AWS RDS, etc.)
+    const hostRequiresSsl = host.includes('postgresbridge.com') ||
+                           host.includes('rds.amazonaws.com') ||
+                           host.includes('database.azure.com') ||
+                           host.includes('cloudsql.googleapis.com');
+
     if (requireSsl) {
       const sslObj: any = {};
       try {
@@ -209,6 +216,9 @@ export class DBeaverClient {
       ssl = sslObj;
     } else if (disableSsl) {
       ssl = false;
+    } else if (hostRequiresSsl) {
+      // Default SSL for known cloud providers that require SSL
+      ssl = { rejectUnauthorized: false };
     }
 
     const client = new Client({ host, port, database, user, password, ssl });
