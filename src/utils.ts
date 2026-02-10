@@ -109,21 +109,33 @@ export function validateQuery(query: string): string | null {
 }
 
 /**
- * Sanitize connection ID to prevent injection
+ * Sanitize connection ID to prevent injection.
+ * Connection IDs are only used as lookup keys against parsed DBeaver
+ * configuration data (never interpolated into SQL or shell commands),
+ * so we can safely allow spaces and unicode letters that commonly
+ * appear in human-readable connection names.
  */
 export function sanitizeConnectionId(connectionId: string): string {
   if (!connectionId || typeof connectionId !== 'string') {
     throw new Error('Connection ID must be a non-empty string');
   }
 
-  // Remove potentially dangerous characters
-  const sanitized = connectionId.replace(/[^a-zA-Z0-9_\-.]/g, '');
+  // Trim leading/trailing whitespace, then block shell/SQL meta-characters
+  // while allowing spaces, unicode letters, digits, and common punctuation
+  // found in DBeaver connection names and IDs.
+  const trimmed = connectionId.trim();
 
-  if (sanitized.length === 0) {
-    throw new Error('Connection ID contains no valid characters');
+  if (trimmed.length === 0) {
+    throw new Error('Connection ID must be a non-empty string');
   }
 
-  return sanitized;
+  // Block dangerous characters that could be used for injection
+  // (semicolons, quotes, backticks, backslashes, shell operators, etc.)
+  if (/[;'"\\`$!&|><{}()#]/.test(trimmed)) {
+    throw new Error('Connection ID contains invalid characters');
+  }
+
+  return trimmed;
 }
 
 /**
