@@ -157,65 +157,61 @@ class DBeaverMCPServer {
   }
 
   private setupResourceHandlers() {
-    // List all available database resources (table schemas)
+    // List one resource per connection. Enumerating tables here would mean connecting to
+    // every database in the workspace before answering, which outlives the client's request
+    // timeout on a workspace of any size; tables are listed when the resource is read.
     this.server.setRequestHandler(ListResourcesRequestSchema, async () => {
       try {
         const connections = await this.configParser.parseConnections();
-        const resources: any[] = [];
 
-        for (const connection of connections) {
-          try {
-            const tables = await this.dbeaverClient.listTables(connection, undefined, false);
-
-            for (const table of tables) {
-              const tableName = typeof table === 'string' ? table : table.name || table.table_name;
-              if (tableName) {
-                resources.push({
-                  uri: `dbeaver://${connection.id}/${tableName}/schema`,
-                  mimeType: 'application/json',
-                  name: `"${tableName}" schema (${connection.name})`,
-                  description: `Schema information for table ${tableName} in ${connection.name}`,
-                });
-              }
-            }
-          } catch (error) {
-            this.log(`Failed to list tables for connection ${connection.name}: ${error}`, 'debug');
-          }
-        }
-
-        return { resources };
+        return {
+          resources: connections.map((connection) => ({
+            uri: `dbeaver://${connection.id}/tables`,
+            mimeType: 'application/json',
+            name: `${connection.name} tables`,
+            description: connection.database
+              ? `Tables in ${connection.name} (${connection.database})`
+              : `Tables in ${connection.name}`,
+          })),
+        };
       } catch (error) {
         this.log(`Failed to list resources: ${error}`, 'error');
         return { resources: [] };
       }
     });
 
-    // Get schema information for a specific table
+    // List a connection's tables, or get schema information for one specific table
     this.server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
       try {
         const uri = new URL(request.params.uri);
         const pathParts = uri.pathname.split('/').filter((p) => p);
-
-        if (pathParts.length < 2 || pathParts[pathParts.length - 1] !== 'schema') {
-          throw new Error('Invalid resource URI format');
-        }
-
         const connectionId = uri.hostname;
-        const tableName = pathParts[pathParts.length - 2];
 
         const connection = await this.configParser.getConnection(connectionId);
         if (!connection) {
           throw new Error(`Connection not found: ${connectionId}`);
         }
 
-        const schema = await this.dbeaverClient.getTableSchema(connection, tableName);
+        let payload: unknown;
+
+        if (pathParts.length === 1 && pathParts[0] === 'tables') {
+          payload = await this.dbeaverClient.listTables(connection, undefined, false);
+        } else if (pathParts.length >= 2 && pathParts[pathParts.length - 1] === 'schema') {
+          const tableName = pathParts[pathParts.length - 2];
+          payload = await this.dbeaverClient.getTableSchema(connection, tableName);
+        } else {
+          throw new Error(
+            'Invalid resource URI format: expected dbeaver://<connection>/tables ' +
+              'or dbeaver://<connection>/<table>/schema'
+          );
+        }
 
         return {
           contents: [
             {
               uri: request.params.uri,
               mimeType: 'application/json',
-              text: JSON.stringify(schema, null, 2),
+              text: JSON.stringify(payload, null, 2),
             },
           ],
         };
