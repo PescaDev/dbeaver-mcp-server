@@ -22,7 +22,9 @@ describe('DBeaverConfigParser', () => {
       const { DBeaverConfigParser } = await import('../src/config-parser.js');
       const parser = new DBeaverConfigParser({});
 
-      expect(parser.getWorkspacePath()).toContain('Library/DBeaverData');
+      // path.join uses the separator of the host running the test, not of the
+      // platform under test, so compare on a normalized path.
+      expect(parser.getWorkspacePath().replace(/\\/g, '/')).toContain('Library/DBeaverData');
     });
   });
 

@@ -53,9 +53,24 @@ describe('sanitizeConnectionId', () => {
     expect(sanitizeConnectionId('db.local')).toBe('db.local');
   });
 
-  it('should remove invalid characters', () => {
-    expect(sanitizeConnectionId('conn;DROP TABLE')).toBe('connDROPTABLE');
-    expect(sanitizeConnectionId('test<script>')).toBe('testscript');
+  it('should allow spaces and unicode, as connection names use them', () => {
+    expect(sanitizeConnectionId('Ma connexion')).toBe('Ma connexion');
+    expect(sanitizeConnectionId('données québec')).toBe('données québec');
+  });
+
+  it('should trim surrounding whitespace', () => {
+    expect(sanitizeConnectionId('  my-connection  ')).toBe('my-connection');
+  });
+
+  it('should reject shell and SQL meta-characters', () => {
+    expect(() => sanitizeConnectionId('conn;DROP TABLE')).toThrow(/invalid characters/);
+    expect(() => sanitizeConnectionId('test<script>')).toThrow(/invalid characters/);
+    expect(() => sanitizeConnectionId('conn`whoami`')).toThrow(/invalid characters/);
+  });
+
+  it('should reject empty and blank IDs', () => {
+    expect(() => sanitizeConnectionId('')).toThrow(/non-empty/);
+    expect(() => sanitizeConnectionId('   ')).toThrow(/non-empty/);
   });
 });
 
